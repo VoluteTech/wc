@@ -5,25 +5,40 @@ const Io = std.Io;
 const msg = "- pasta\n- cheese\n- water\n- milk";
 const file_name = "shopping.txt";
 
+const ArgsError = error{UnknownFlag};
+
+const Options = struct {
+    lines: bool = false,
+    words: bool = false,
+    bytes: bool = false,
+    files: []const []const u8 = &.{},
+};
+
+fn parseArgs(args: []const [:0]const u8, allocator: std.mem.Allocator) !Options {
+    var opts: Options = .{};
+    var files: std.ArrayList([]const u8) = .empty;
+
+    for (args[1..]) |arg| {
+        if (std.mem.eql(u8, arg, "-l")) {
+            opts.lines = true;
+        } else if (std.mem.eql(u8, arg, "-w")) {
+            opts.words = true;
+        } else if (std.mem.eql(u8, arg, "-c")) {
+            opts.bytes = true;
+        } else if (arg.len > 1 and arg[0] == '-') {
+            return ArgsError.UnknownFlag;
+        } else {
+            try files.append(allocator, arg);
+        }
+    }
+
+    opts.files = try files.toOwnedSlice(allocator);
+    return opts;
+}
+
 pub fn main(init: std.process.Init) !void {
-    // Init io and create gpa allocator
-    const io = init.io;
-    const gpa = init.gpa;
-
-    // Initialize an empty fixed size buffer
-    var out_buf: [1024]u8 = undefined;
-    // Create a writer to stdout
-    var writer = Io.File.stdout().writerStreaming(io, &out_buf);
-    const stdout = &writer.interface;
-    defer stdout.flush() catch {};
-
-    // Create the dir and write to a file
-    const dir = Io.Dir.cwd();
-    try dir.writeFile(io, .{ .sub_path = file_name, .data = msg });
-
-    // Read file content and free allocator
-    try stdout.print("1. readFileAlloc\n", .{});
-    const content = try dir.readFileAlloc(io, file_name, gpa, .limited(1024));
-    defer gpa.free(content);
-    try stdout.print("  read {d} bytes\n", .{content.len});
+    const arena = init.arena.allocator();
+    const args = try init.minimal.args.toSlice(arena);
+    const opts = try parseArgs(args, arena);
+    _ = opts;
 }
