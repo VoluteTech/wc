@@ -54,3 +54,27 @@ pub fn main(init: std.process.Init) !void {
     try out.flush(); 
     if (failed) std.process.exit(1);
 }
+
+test "empty input" {
+    var r: std.Io.Reader = .fixed("");
+    var buf: [8]u8 = undefined;
+    const c = try count.countReader(&r, &buf);
+    try std.testing.expectEqual(c, count.Counts{});
+}
+
+test "no trailing newline" {
+    var r: std.Io.Reader = .fixed("hello");
+    var buf: [8]u8 = undefined;
+    const c = try count.countReader(&r, &buf);
+    try std.testing.expectEqual(@as(u64, 0), c.lines);
+    try std.testing.expectEqual(@as(u64, 1), c.words);
+    try std.testing.expectEqual(@as(u64, 5), c.bytes);
+}
+
+test "word split across chunks" {
+    var r: std.Io.Reader = .fixed("a  bbbbbb\n");
+    var buf: [3]u8 = undefined;
+    const c = try count.countReader(&r, &buf);
+    try std.testing.expectEqual(@as(u64, 2), c.words);
+    try std.testing.expectEqual(@as(u64, 1), c.lines);
+}
